@@ -109,8 +109,31 @@ While reviewing my automated watchdog logs, two real issues popped up that were 
 
 ---
 
+## 5. The Final Surprise: Cutting Cold Turns from ~7 Minutes to Under 60 Seconds
+
+Right when I thought I was done for the night, I realized my fresh chats were still sluggish—sometimes taking several minutes on a simple question because an agent spends far more time **reading** its 15K-token prompt (prefill) than writing the answer.
+
+Two quick, zero-cost tweaks completely changed how responsive my 8 GB GPU rig feels:
+
+1. **Disabling `code_execution` (`execute_code`):** Local 35B models tend to over-use programmatic Python wrappers and narrate in circles instead of just calling `terminal` or an MCP tool directly. Turning off just `code_execution`—while measuring and keeping my other optional toolsets (`browser`, `vision`, `tts`, `computer_use`, which only cost ~1,091 tokens / ~3s cold start thanks to deferred Tool Search)—immediately cut out the rambling:
+
+```bash
+hermes tools disable code_execution
+```
+
+2. **Tuning `llama.cpp` micro-batch size (`-b 2048 -ub 2048`):** By default, `llama-server` uses `-b 2048` with a smaller physical micro-batch of `-ub 512`. On an 8 GB card with ~1.15 GiB VRAM left, jumping straight to `4096` risks an OOM—so I benchmarked `-b 2048 -ub 2048` on a matching ~4,225-token uncached prompt:
+
+| Setting | Prompt Tokens | Prefill Time | Prefill Speed | Gain |
+| :--- | :---: | :---: | :---: | :---: |
+| **Before** (`-b 2048 -ub 512` default) | `4,222` | `19.05s` | `221.59 tok/s` | Baseline |
+| **After** (`-b 2048 -ub 2048`) | `4,225` | **`11.52s`** | **`366.63 tok/s`** | **+65.5% faster** |
+
+No VRAM errors, no model downgrade—and when I opened a fresh session and ran a multi-node SSH health check across my workstation and mini PC, the entire cold-start turn finished in **under a minute**.
+
+---
+
 ## Wrapping Up
 
-By the end of the night, my local agent was back to **$0/month** with zero `402` errors, `48K` breathing room before compaction, 77 Home Assistant tools wired cleanly, Docker `29.10.2` running smoothly on both Ubuntu hosts, and a smarter watchdog that catches silent NAT-PMP drops before they linger for days.
+By the end of the night, my local agent was back to **$0/month** with zero `402` errors, `48K` breathing room before compaction, **+65.5% faster prompt reading** with sub-60-second cold starts, 77 Home Assistant tools wired cleanly, Docker `29.10.2` running smoothly on both Ubuntu hosts, and a smarter watchdog that catches silent NAT-PMP drops before they linger for days.
 
 That's honestly my favorite part of running a homelab for IT support practice: every single quirk—a double-pasted JWT, a scrubbed `DISPLAY` variable, a tight `efivarfs` partition, or a misleading "healthy" container badge—is the exact kind of real-world troubleshooting muscle you use on a helpdesk every day.
